@@ -1,0 +1,10 @@
+# IDEs & Workspaces
+.idea/
+.metadata/
+.settings/
+*.iml
+.classpath
+.project
+
+# Build output
+target/

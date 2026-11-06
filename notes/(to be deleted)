@@ -1,0 +1,41 @@
+TaskList
+1) Είπε στο μάθημα ότι πρέπει να σπάσουμε το HotelManager γιατί είναι code class
+
+2) Use stories (όχι use cases) -> Θέλει βασικά πράγματα
+
+3) 1-2 Εικόνες με το design της εφαρμογής
+
+4) Βρίσκω μεγάλες μεθόδους με spaghetti κώδικα, ή επαναλαμβανόμενο κώδικα. Φτιάχω πινακάκι στο report
+    πχ Large class -> μπλα μπλα μπλα + evidence
+       Smells
+       ...
+
+5) Αρκούν τα τεστ που έχει ήδη έτοιμα? Τρέχουν καταρχάς? Μετά το refactoring , ξαναπροσαρμόζω τα tests
+
+6) Refactoring
+
+
+---  Layers στο springboot ---
+
+1) Controllers
+	@Controller
+
+2) Services -> Buisness logic
+	@Service
+
+3) Repositories - > Αποθηκεύει domain πράγματα
+   Για κάθε domain κλάση φτιάχνω ένα αντίστοιχο repository
+   Έχει built-in μεθόδους για queries
+   Είναι interfaces
+   @Repository
+
+
+4) Domain Classes (Room, Guest...) -> Τα object των κλάσσεων αποθηκεύονται στη βάση
+	@Entity
+
+
+Πως καταλαβαίνει το spirng boot τι είναι κάθε layer???
+-> Βάζω annotations!
+
+A) Use-Cases (brief)
+
