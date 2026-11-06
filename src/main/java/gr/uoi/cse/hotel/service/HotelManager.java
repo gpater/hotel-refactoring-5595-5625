@@ -34,7 +34,7 @@ public class HotelManager {
 		events = e;
 
 	}
-
+    //To be imported into reservationManager
 	public List<Reservation> searchReservations(String query, String status, LocalDate from, LocalDate to,
 			String source, boolean unpaidOnly) {
 
@@ -74,7 +74,7 @@ public class HotelManager {
 		return result;
 
 	}
-
+    //To be imported into pricingManager
 	public BigDecimal quoteReservation(Long roomId, LocalDate checkIn, LocalDate checkOut, int adults, int children,
 			boolean breakfast, boolean parking, boolean transfer, String promoCode, boolean vip) {
 
@@ -126,7 +126,7 @@ public class HotelManager {
 		return subtotal.subtract(discount).setScale(2, RoundingMode.HALF_UP);
 
 	}
-
+    //To be imported in reservationManager
 	public Reservation createReservation(Long guestId, Long roomId, LocalDate checkIn, LocalDate checkOut, int adults,
 			int children, boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
 			String source, String promoCode, BigDecimal deposit, String paymentMethod, String actor,
@@ -249,7 +249,7 @@ public class HotelManager {
 		return r;
 
 	}
-
+    //To be imported in reservationManager
 	public Reservation updateReservation(Long id, Long roomId, LocalDate checkIn, LocalDate checkOut, int adults,
 			int children, boolean breakfast, boolean parking, boolean airportTransfer, String specialRequests,
 			String source, String promoCode, String actor, boolean notifyGuest) {
@@ -352,7 +352,7 @@ public class HotelManager {
 		return r;
 
 	}
-
+    //To be imported in reservationManager
 	public Reservation cancelReservation(Long id, String reason, boolean waiveFee, boolean refund, String actor,
 			boolean notifyGuest) {
 
@@ -401,7 +401,7 @@ public class HotelManager {
 		return r;
 
 	}
-
+    //To be imported in reservationManager
 	public Reservation checkIn(Long id, int actualAdults, int actualChildren, String documentNumber,
 			boolean roomInspected, String notes, String actor, boolean sendWelcome) {
 
@@ -435,7 +435,7 @@ public class HotelManager {
 		return r;
 
 	}
-
+    //reservationManager
 	public Reservation checkOut(Long id, BigDecimal minibar, BigDecimal damages, BigDecimal lateFee,
 			String paymentMethod, String paymentReference, String actor, boolean emailInvoice) {
 
@@ -467,7 +467,7 @@ public class HotelManager {
 		return r;
 
 	}
-
+    //pricingManager
 	public Payment recordPayment(Long id, BigDecimal amount, String method, String reference, String actor,
 			boolean sendReceipt) {
 		Reservation r = getReservation(id);
@@ -478,7 +478,7 @@ public class HotelManager {
 		return p;
 
 	}
-
+//pricing manager
 	private Payment recordPaymentInternal(Reservation r, BigDecimal amount, String method, String reference,
 			String actor) {
 		if (amount == null || amount.signum() <= 0)
@@ -499,7 +499,7 @@ public class HotelManager {
 		return p;
 
 	}
-
+    //guestManager
 	public Guest createGuest(String firstName, String lastName, String email, String phone, String country,
 			String documentNumber, boolean vip, String actor, boolean sendWelcome) {
 		List<String> e = new ArrayList<>();
@@ -528,7 +528,7 @@ public class HotelManager {
 		return g;
 
 	}
-
+    //guestManager
 	public Guest updateGuest(Long id, String firstName, String lastName, String email, String phone, String country,
 			String documentNumber, boolean vip, String actor, boolean sendNotice) {
 		Guest g = getGuest(id);
@@ -563,7 +563,7 @@ public class HotelManager {
 		return g;
 
 	}
-
+    //reportsManager
 	public String managementReport(LocalDate from, LocalDate to, boolean includeCancelled, boolean details,
 			String format) {
 		if (from == null || to == null || to.isBefore(from))
@@ -600,7 +600,7 @@ public class HotelManager {
 		return b.toString();
 
 	}
-
+    //roomManager
 	public void markRoomClean(Long id, boolean inspected, String employee) {
 		Room r = rooms.findById(id).orElseThrow(() -> new IllegalArgumentException("Room not found"));
 		if (!inspected)
@@ -610,57 +610,57 @@ public class HotelManager {
 		events.save(new HotelEvent("ROOM", id, "CLEANED", employee, "room=" + r.getNumber(), LocalDateTime.now()));
 
 	}
-
+    //rsrv
 	public Reservation getReservation(Long id) {
 		return reservations.findById(id).orElseThrow(() -> new IllegalArgumentException("Reservation not found"));
 
 	}
-
+    //guest
 	public Guest getGuest(Long id) {
 		return guests.findById(id).orElseThrow(() -> new IllegalArgumentException("Guest not found"));
 
 	}
-
+    //room
 	public List<Room> allRooms() {
 		return rooms.findAll();
 
 	}
-
+    //room
 	public List<Room> activeRooms() {
 		return rooms.findByActiveTrueOrderByNumber();
 
 	}
-
+    //guest
 	public List<Guest> allGuests() {
 		return guests.findAllByOrderByLastNameAscFirstNameAsc();
 
 	}
-
+    //reservations
 	public List<Reservation> allReservations() {
 		return reservations.findAllByOrderByCheckInDateDesc();
 
 	}
-
+    //pricing
 	public List<Payment> payments(Long id) {
 		return payments.findByReservationIdOrderByPaidAt(id);
 
 	}
-
+    //reports
 	public List<HotelEvent> events() {
 		return events.findTop100ByOrderByOccurredAtDesc();
 
 	}
-
+    //reports
 	public List<String> outbox() {
 		return List.copyOf(outbox);
 
 	}
-
+    //reports
 	public void clearOutbox() {
 		outbox.clear();
 
 	}
-
+    //room
 	private String clean(String s) {
 		return s == null || s.isBlank() ? null : s.trim();
 
