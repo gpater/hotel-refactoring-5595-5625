@@ -1,4 +1,9 @@
-package gr.uoi.cse.hotel.service;
+/*package gr.uoi.cse.hotel.service;
+
+
+///////////////////
+https://claude.ai/share/430cb38d-bc41-44a2-b1d6-e8e5a381861d
+///////////////////
 
 import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.repository.*;
@@ -203,3 +208,4 @@ public class ReservationManager {
     }
 
 }
+*/
