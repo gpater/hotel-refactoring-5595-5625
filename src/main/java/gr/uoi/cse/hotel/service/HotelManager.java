@@ -665,5 +665,4 @@ public class HotelManager {
 		return s == null || s.isBlank() ? null : s.trim();
 
 	}
-
 }
