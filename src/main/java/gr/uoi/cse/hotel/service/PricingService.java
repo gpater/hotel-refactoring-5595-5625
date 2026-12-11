@@ -1,8 +1,15 @@
 package gr.uoi.cse.hotel.service;
 
 import gr.uoi.cse.hotel.dto.PriceBreakdown;
+import gr.uoi.cse.hotel.dto.PriceRequest;
+import gr.uoi.cse.hotel.dto.ReservationRequest;
+import gr.uoi.cse.hotel.model.Payment;
+import gr.uoi.cse.hotel.model.Reservation;
 import gr.uoi.cse.hotel.model.Room;
+import gr.uoi.cse.hotel.repository.ReservationRepository;
 import org.springframework.stereotype.Service;
+import gr.uoi.cse.hotel.repository.PaymentRepository;
+
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -27,16 +34,23 @@ public class PricingService {
     private static final int LONG_STAY_MIN_NIGHTS = 7;
     private static final String SUMMER_PROMO_CODE = "SUMMER10";
 
-    public PriceBreakdown calculatePrice(Room room, LocalDate checkIn, LocalDate checkOut,
-                                         int adults, int children, boolean breakfast,
-                                         boolean parking, boolean airportTransfer,
-                                         String promoCode, boolean vip) {
-        long nights = Duration.between(checkIn.atStartOfDay(), checkOut.atStartOfDay()).toDays();
+    private final ReservationRepository reservations;
+    private final NotificationService notificationService;
 
-        BigDecimal roomAmount = calculateRoomAmount(room.getBasePrice(), checkIn, nights);
-        BigDecimal extras = calculateExtras(adults + children, nights, breakfast, parking, airportTransfer);
+
+    public PricingService(ReservationRepository reservations, NotificationService notificationService) {
+        this.reservations = reservations;
+        this.notificationService = notificationService;
+    }
+
+    public PriceBreakdown calculatePrice(Room room, PriceRequest details) {
+        long nights = Duration.between(details.checkIn().atStartOfDay(), details.checkOut().atStartOfDay()).toDays();
+
+        BigDecimal roomAmount = calculateRoomAmount(room.getBasePrice(), details.checkIn(), nights);
+        BigDecimal extras = calculateExtras(details.adults() + details.children(), nights,
+                details.breakfast(), details.parking(), details.airportTransfer());
         BigDecimal subtotal = roomAmount.add(extras);
-        BigDecimal discount = calculateDiscount(roomAmount, subtotal, nights, promoCode, vip);
+        BigDecimal discount = calculateDiscount(roomAmount, subtotal, nights, details.promoCode(), details.vip());
         BigDecimal total = subtotal.subtract(discount).setScale(2, RoundingMode.HALF_UP);
 
         return new PriceBreakdown(
@@ -100,5 +114,10 @@ public class PricingService {
             discount = discount.add(roomAmount.multiply(LONG_STAY_DISCOUNT_RATE));
         }
         return discount;
+    }
+
+    public Reservation getReservation(Long id) {
+        return reservations.findById(id).orElseThrow(() -> new IllegalArgumentException("Reservation not found"));
+
     }
 }

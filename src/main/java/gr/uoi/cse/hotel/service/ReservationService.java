@@ -1,13 +1,16 @@
 package gr.uoi.cse.hotel.service;
 
 import gr.uoi.cse.hotel.dto.PriceBreakdown;
-import gr.uoi.cse.hotel.dto.ReservationRequest;
+import gr.uoi.cse.hotel.dto.*;
 import gr.uoi.cse.hotel.model.*;
 import gr.uoi.cse.hotel.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -19,7 +22,7 @@ import java.util.Set;
 @Transactional
 public class ReservationService {
 
-    private static final Set<String> VALID_SOURCES = Set.of("DIRECT", "PHONE", "BOOKING_SITE", "AGENCY");
+    //private static final Set<String> VALID_SOURCES = Set.of("DIRECT", "PHONE", "BOOKING_SITE", "AGENCY");
     private static final int MAX_SPECIAL_REQUESTS_LENGTH = 1000;
     private static final DateTimeFormatter CODE_FORMATTER = DateTimeFormatter.ofPattern("yyMMddHHmmss");
 
@@ -27,24 +30,25 @@ public class ReservationService {
     private final GuestRepository guests;
     private final RoomRepository rooms;
     private final PricingService pricingService;
-    private final PaymentService paymentService;
     private final EventService eventService;
     private final NotificationService notificationService;
+    private final PaymentService paymentService;
+
 
     public ReservationService(ReservationRepository reservations,
                               GuestRepository guests,
                               RoomRepository rooms,
                               PricingService pricingService,
-                              PaymentService paymentService,
                               EventService eventService,
-                              NotificationService notificationService) {
+                              NotificationService notificationService,
+                              PaymentService paymentService) {
         this.reservations = reservations;
         this.guests = guests;
         this.rooms = rooms;
         this.pricingService = pricingService;
-        this.paymentService = paymentService;
         this.eventService = eventService;
         this.notificationService = notificationService;
+        this.paymentService = paymentService;
     }
 
     public List<Reservation> searchReservations(String query, String status, LocalDate from, LocalDate to,
@@ -141,12 +145,18 @@ public class ReservationService {
         Guest guest = guests.findById(details.guestId())
                 .orElseThrow(() -> new IllegalArgumentException("Guest not found"));
         Room room = getAvailableRoom(details, null);
-
+        PriceRequest pack = new PriceRequest(
+                details.checkIn(),
+                details.checkOut(),
+                details.adults(),
+                details.children(),
+                details.breakfast(),
+                details.parking(),
+                details.airportTransfer(),
+                details.promoCode(),
+                guest.isVip());
         PriceBreakdown price = pricingService.calculatePrice(
-                room, details.checkIn(), details.checkOut(),
-                details.adults(), details.children(),
-                details.breakfast(), details.parking(), details.airportTransfer(),
-                details.promoCode(), guest.isVip()
+                room, pack
         );
 
         Reservation reservation = buildReservation(details, guest, room, price);
@@ -156,6 +166,64 @@ public class ReservationService {
 
         return reservation;
     }
+
+    public Reservation updateReservation(Long id, ReservationRequest details) {
+        Reservation r = getReservation(id);
+        validateReservationInput(details, false);
+
+        if (r.getStatus() == ReservationStatus.CHECKED_OUT || r.getStatus() == ReservationStatus.CANCELLED)
+            throw new IllegalStateException("Completed or cancelled reservation cannot be edited");
+
+        Room room = getAvailableRoom(details, id);
+        PriceBreakdown price = pricingService.calculatePrice(room, toPriceRequest(details, r.getGuest().isVip()));
+
+        String changes = describeChanges(r, room, details, price);
+
+        r.setRoom(room);
+        r.setCheckInDate(details.checkIn());
+        r.setCheckOutDate(details.checkOut());
+        r.setAdults(details.adults());
+        r.setChildren(details.children());
+        r.setBreakfast(details.breakfast());
+        r.setParking(details.parking());
+        r.setAirportTransfer(details.airportTransfer());
+        r.setSpecialRequests(clean(details.specialRequests()));
+        r.setSource(details.source());
+        r.setRoomAmount(price.roomAmount());
+        r.setExtrasAmount(price.extrasAmount());
+        r.setDiscountAmount(price.discountAmount());
+        r.setTotalAmount(price.totalAmount());
+        r.setUpdatedAt(LocalDateTime.now());
+        reservations.save(r);
+
+        eventService.log("RESERVATION", id, "UPDATED", details.actor(), changes,LocalDateTime.now());
+
+        if (details.sendConfirmation()) {
+            notificationService.send(r.getGuest().getEmail(), "Reservation updated", changes);
+        }
+        return r;
+    }
+
+    private String describeChanges(Reservation r, Room newRoom, ReservationRequest details, PriceBreakdown price) {
+        return "room=" + r.getRoom().getNumber() + "->" + newRoom.getNumber()
+                + ", dates=" + r.getCheckInDate() + "/" + r.getCheckOutDate()
+                + "->" + details.checkIn() + "/" + details.checkOut()
+                + ", total=" + r.getTotalAmount() + "->" + price.totalAmount();
+    }
+
+    private PriceRequest toPriceRequest(ReservationRequest details, boolean vip) {
+        return new PriceRequest(
+                details.checkIn(), details.checkOut(),
+                details.adults(), details.children(),
+                details.breakfast(), details.parking(), details.airportTransfer(),
+                details.promoCode(), vip);
+    }
+
+    public Reservation getReservation(Long id) {
+        return reservations.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Reservation not found"));
+    }
+
 
     private Room getAvailableRoom(ReservationRequest details, Long excludeReservationId) {
         Room room = rooms.findById(details.roomId())
@@ -215,7 +283,7 @@ public class ReservationService {
         }
 
         eventService.log("RESERVATION", r.getId(), "CREATED", details.actor(),
-                "room=" + r.getRoom().getNumber() + ", total=" + r.getTotalAmount());
+                "room=" + r.getRoom().getNumber() + ", total=" + r.getTotalAmount(), LocalDateTime.now());
 
         if (details.sendConfirmation()) {
             notificationService.send(
@@ -226,6 +294,21 @@ public class ReservationService {
         }
     }
 
+    public BigDecimal quoteReservation(Long roomId, PriceRequest request) {
+        if (roomId == null)
+            throw new IllegalArgumentException("Room is required");
+
+        if (request.checkIn() == null || request.checkOut() == null || !request.checkOut().isAfter(request.checkIn()))
+            throw new IllegalArgumentException("Check-out must be after check-in");
+
+        Room room = rooms.findById(roomId).orElseThrow(() -> new IllegalArgumentException("Room not found"));
+
+        if (request.adults() < 1 || request.adults() + request.children() > room.getCapacity())
+            throw new IllegalArgumentException("Guest count exceeds room capacity");
+
+        return pricingService.calculatePrice(room, request).totalAmount();
+    }
+
     private boolean hasPositiveDeposit(BigDecimal deposit) {
         return deposit != null && deposit.compareTo(BigDecimal.ZERO) > 0;
     }
@@ -233,4 +316,6 @@ public class ReservationService {
     private String clean(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
+
+
 }

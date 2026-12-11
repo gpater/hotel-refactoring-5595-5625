@@ -1,8 +1,7 @@
 package gr.uoi.cse.hotel.service;
+
 import gr.uoi.cse.hotel.model.Guest;
-import gr.uoi.cse.hotel.model.HotelEvent;
 import gr.uoi.cse.hotel.repository.GuestRepository;
-import gr.uoi.cse.hotel.repository.NotificationService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import gr.uoi.cse.hotel.dto.GuestInfo;
@@ -20,7 +19,7 @@ public class GuestService {
     private final GuestRepository guests;
     private final EventService eventService;
     private final NotificationService notificationService;
-    private final List<String> errors = new ArrayList<>();
+
     public GuestService(GuestRepository guests,
                         EventService eventService,
                         NotificationService notificationService) {
@@ -29,7 +28,8 @@ public class GuestService {
         this.notificationService = notificationService;
     }
 
-    private void validateGuest(GuestInfo details) {
+    private void validateGuest(GuestInfo details, Long guestId) {
+        List<String> errors = new ArrayList<>();
 
         if (details.firstName() == null || details.firstName().trim().length() < 2)
             errors.add("First name must contain at least 2 characters");
@@ -37,33 +37,37 @@ public class GuestService {
             errors.add("Last name must contain at least 2 characters");
         if (details.email() == null || !details.email().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
             errors.add("Valid email is required");
-        if (details.email() != null && guests.findByEmailIgnoreCase(details.email().trim()).isPresent())
-            errors.add("Email already registered");
+        if (details.email() != null) {
+            Optional<Guest> existing = guests.findByEmailIgnoreCase(details.email().trim());
+            if (existing.isPresent() && (guestId == null || !existing.get().getId().equals(guestId)))
+                errors.add("Email already registered");
+        }
         if (details.phone() != null && !details.phone().isBlank() && !details.phone().matches("[+0-9 ()-]{7,25}"))
             errors.add("Invalid phone");
         if (details.country() == null || details.country().isBlank())
             errors.add("Country is required");
         if (!errors.isEmpty())
-            throw new IllegalArgumentException(String.join("; ", e));
+            throw new IllegalArgumentException(String.join("; ", errors));
     }
 
     public Guest createGuest(GuestInfo details, String actor, boolean sendWelcome) {
-        validateGuest(details);
-        Guest g = new Guest(firstName.trim(), lastName.trim(), email.trim().toLowerCase(), clean(phone), country.trim(),
-                clean(documentNumber));
-        g.setVip(vip);
+        validateGuest(details, null);
+        Guest g = new Guest(details.firstName().trim(), details.lastName().trim(),
+                details.email().trim().toLowerCase(), clean(details.phone()), details.country().trim(),
+                clean(details.documentNumber()));
+        g.setVip(details.vip());
         g = guests.save(g);
-        events.save(new HotelEvent("GUEST", g.getId(), "CREATED", actor, "email=" + g.getEmail() + ", vip=" + vip,
-                LocalDateTime.now()));
+        eventService.log("GUEST", g.getId(), "CREATED", actor,
+                "email=" + g.getEmail() + ", vip=" + details.vip(), LocalDateTime.now());
         if (sendWelcome)
-            outbox.add("TO=" + g.getEmail() + "|SUBJECT=Welcome|BODY=Welcome " + g.getFirstName());
+            notificationService.send(g.getEmail(), "Welcome", "Welcome " + g.getFirstName());
         return g;
 
     }
 
     public Guest updateGuest(Long id, GuestInfo details, String actor, boolean sendNotice) {
         Guest g = getGuest(id);
-        validateGuest(details);
+        validateGuest(details, id);
 
         String email = details.email();
         String changes = g.getEmail() + "->" + email;
@@ -77,10 +81,10 @@ public class GuestService {
         g.setVip(details.vip());
 
         guests.save(g);
-        events.save(new HotelEvent("GUEST", id, "UPDATED", actor, changes, LocalDateTime.now()));
+        eventService.log("GUEST", id, "UPDATED", actor, changes, LocalDateTime.now());
 
         if (sendNotice) {
-            outbox.add("TO=" + g.getEmail() + "|SUBJECT=Profile updated|BODY=Your guest profile was updated");
+            notificationService.send(g.getEmail(), "Profile updated", "Your guest profile was updated");
         }
 
         return g;
